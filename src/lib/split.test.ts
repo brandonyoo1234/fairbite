@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { allocate, splitByOrders, splitEvenly } from "./split";
+import { allocate, splitByOrders, splitEvenly, splitWithShared } from "./split";
 
 const sum = (xs: number[]) => xs.reduce((a, b) => a + b, 0);
 
@@ -53,5 +53,30 @@ describe("allocate", () => {
 
   it("gives nothing to zero weights", () => {
     expect(allocate(1000, [0, 1])).toEqual([0, 1000]);
+  });
+});
+
+describe("splitWithShared", () => {
+  it("splits a shared dish only among the people who ate it", () => {
+    // 20,000 pajeon shared by persons 1 and 3 only
+    expect(splitWithShared([30000, 51000, 51000], [{ price: 20000, eaters: [0, 2] }]))
+      .toEqual([40000, 51000, 61000]);
+  });
+
+  it("handles awkward shared prices and a service charge, still exact", () => {
+    const result = splitWithShared(
+      [30000, 51000, 51000],
+      [{ price: 10000, eaters: [0, 1, 2] }],
+      10000,
+    );
+    expect(sum(result)).toBe(152000);
+  });
+
+  it("refuses a shared dish nobody ate", () => {
+    expect(() => splitWithShared([1000], [{ price: 500, eaters: [] }])).toThrow();
+  });
+
+  it("ignores empty dishes", () => {
+    expect(splitWithShared([1000, 2000], [{ price: 0, eaters: [] }])).toEqual([1000, 2000]);
   });
 });

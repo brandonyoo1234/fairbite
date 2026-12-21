@@ -60,3 +60,28 @@ export function splitByOrders(orders: number[], extra = 0): number[] {
   const extraShares = extra === 0 ? orders.map(() => 0) : allocate(extra, orders);
   return orders.map((o, i) => o + extraShares[i]);
 }
+
+export type SharedDish = { price: number; eaters: number[] };
+
+/**
+ * Cashier Mode with shared dishes: each person's own orders, plus an even
+ * share of every dish they shared (only among the people who ate it), plus
+ * their share of any service charge or discount.
+ */
+export function splitWithShared(
+  orders: number[],
+  shared: SharedDish[],
+  extra = 0,
+): number[] {
+  const subtotals = [...orders];
+  shared.forEach((dish, d) => {
+    assertWon(dish.price, `Shared dish ${d + 1}`);
+    if (dish.price < 0) throw new Error("Dish prices can't be negative");
+    const eaters = [...new Set(dish.eaters)].filter((i) => i >= 0 && i < orders.length);
+    if (dish.price === 0) return;
+    if (eaters.length === 0) throw new Error(`Pick who shared dish ${d + 1}`);
+    const weights = orders.map((_, i) => (eaters.includes(i) ? 1 : 0));
+    allocate(dish.price, weights).forEach((s, i) => (subtotals[i] += s));
+  });
+  return splitByOrders(subtotals, extra);
+}

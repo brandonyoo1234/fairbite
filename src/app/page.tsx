@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { splitByOrders, splitEvenly } from "@/lib/split";
+import { splitEvenly, splitWithShared, type SharedDish } from "@/lib/split";
 import { checkBudget, parseBudget } from "@/lib/budget";
 import { useBudget } from "@/lib/useBudget";
 
@@ -66,6 +66,27 @@ function BudgetNote({ share }: { share: number }) {
   );
 }
 
+function CopySummary({ amounts, label }: { amounts: number[]; label: string }) {
+  const [copied, setCopied] = useState(false);
+  // Only amounts are shared; the private budget is never included.
+  const text = [
+    `FairBite split: total ${won(amounts.reduce((a, b) => a + b, 0))}`,
+    ...amounts.map((a, i) => `${label} ${i + 1}: ${won(a)}`),
+  ].join("\n");
+  return (
+    <button
+      className="w-full rounded-lg border py-2 text-sm"
+      onClick={async () => {
+        await navigator.clipboard.writeText(text);
+        setCopied(true);
+        setTimeout(() => setCopied(false), 1500);
+      }}
+    >
+      {copied ? "Copied!" : "Copy summary for the group chat"}
+    </button>
+  );
+}
+
 function QuickSplit() {
   const [total, setTotal] = useState("");
   const [people, setPeople] = useState(3);
@@ -101,6 +122,7 @@ function QuickSplit() {
           ))}
         </ul>
       )}
+      {result.value && <CopySummary amounts={result.value} label="Person" />}
     </section>
   );
 }
@@ -110,10 +132,27 @@ function CashierMode() {
   const [extra, setExtra] = useState("");
   const [paid, setPaid] = useState<boolean[]>([]);
   const [me, setMe] = useState(0);
+  const [dishes, setDishes] = useState<{ price: string; eaters: number[] }[]>([]);
   const filled = orders.map(toInt);
-  const result = filled.some((o) => o > 0)
-    ? safe(() => splitByOrders(filled, toInt(extra)))
+  const shared: SharedDish[] = dishes.map((d) => ({ price: toInt(d.price), eaters: d.eaters }));
+  const result = filled.some((o) => o > 0) || shared.some((d) => d.price > 0)
+    ? safe(() => splitWithShared(filled, shared, toInt(extra)))
     : {};
+
+  const removePerson = (i: number) => {
+    setOrders(orders.filter((_, j) => j !== i));
+    // keep shared-dish ticks pointing at the right people
+    setDishes(dishes.map((d) => ({
+      ...d,
+      eaters: d.eaters.filter((e) => e !== i).map((e) => (e > i ? e - 1 : e)),
+    })));
+    setPaid([]);
+    setMe(0);
+  };
+  const updateDish = (d: number, change: Partial<{ price: string; eaters: number[] }>) => {
+    setDishes(dishes.map((x, j) => (j === d ? { ...x, ...change } : x)));
+    setPaid([]);
+  };
 
   const update = (i: number, v: string) => {
     setOrders(orders.map((o, j) => (j === i ? v : o)));
@@ -139,11 +178,51 @@ function CashierMode() {
             onChange={(e) => update(i, e.target.value)}
           />
           {orders.length > 1 && (
-            <button className="px-2 text-neutral-500" aria-label={`Remove person ${i + 1}`} onClick={() => { setOrders(orders.filter((_, j) => j !== i)); setPaid([]); setMe(0); }}>✕</button>
+            <button className="px-2 text-neutral-500" aria-label={`Remove person ${i + 1}`} onClick={() => removePerson(i)}>✕</button>
           )}
         </div>
       ))}
       <button className="text-sm underline" onClick={() => setOrders([...orders, ""])}>+ Add person</button>
+      <div className="space-y-3">
+        {dishes.map((d, di) => (
+          <div key={di} className="rounded-lg border p-3">
+            <div className="flex items-center gap-2">
+              <span className="text-sm">Shared dish {di + 1}</span>
+              <input
+                inputMode="numeric"
+                className="flex-1 rounded-lg border px-3 py-2"
+                placeholder="20000"
+                aria-label={`Shared dish ${di + 1} price`}
+                value={d.price}
+                onChange={(e) => updateDish(di, { price: e.target.value })}
+              />
+              <button className="px-2 text-neutral-500" aria-label={`Remove shared dish ${di + 1}`} onClick={() => { setDishes(dishes.filter((_, j) => j !== di)); setPaid([]); }}>✕</button>
+            </div>
+            <div className="mt-2 flex flex-wrap gap-3 text-sm">
+              <span className="text-neutral-600">Who shared it:</span>
+              {orders.map((_, i) => (
+                <label key={i} className="flex items-center gap-1">
+                  <input
+                    type="checkbox"
+                    aria-label={`Person ${i + 1} shared dish ${di + 1}`}
+                    checked={d.eaters.includes(i)}
+                    onChange={(e) => updateDish(di, {
+                      eaters: e.target.checked ? [...d.eaters, i] : d.eaters.filter((x) => x !== i),
+                    })}
+                  />
+                  {me === i ? "Me" : `Person ${i + 1}`}
+                </label>
+              ))}
+            </div>
+          </div>
+        ))}
+        <button
+          className="text-sm underline"
+          onClick={() => setDishes([...dishes, { price: "", eaters: orders.map((_, i) => i) }])}
+        >
+          + Add shared dish
+        </button>
+      </div>
       <label className="block">
         <span className="text-sm text-neutral-600">Service charge / delivery (use − for a discount)</span>
         <input
@@ -176,6 +255,7 @@ function CashierMode() {
           </ul>
         </div>
       )}
+      {result.value && <CopySummary amounts={result.value} label="Card" />}
     </section>
   );
 }

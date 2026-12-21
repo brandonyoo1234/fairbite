@@ -6,6 +6,8 @@ Split restaurant bills to the exact won. Built for Cosmo Hacks 2026 (Middle/High
 
 ## Features
 - **Quick Split**: enter a total and the number of people; everyone pays an equal share in whole won.
+- **Shared dishes**: in Cashier Mode, add a shared dish and tick who ate it; only those people split it, to the exact won.
+- **Copy summary**: copy everyone's amounts to paste into the group chat (your budget is never included).
 - **Private budget**: set how much you want to spend. FairBite tells you if your share is within budget or how much over it is. The budget is saved only in your browser (localStorage); it is never uploaded or shown to the group.
 - **Cashier Mode**: enter what each person ordered plus any service charge or discount; show the screen to the cashier and tap each card off as it's charged.
 
