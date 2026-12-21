@@ -6,6 +6,7 @@ Split restaurant bills to the exact won. Built for Cosmo Hacks 2026 (Middle/High
 
 ## Features
 - **Quick Split**: enter a total and the number of people; everyone pays an equal share in whole won.
+- **Private budget**: set how much you want to spend. FairBite tells you if your share is within budget or how much over it is. The budget is saved only in your browser (localStorage); it is never uploaded or shown to the group.
 - **Cashier Mode**: enter what each person ordered plus any service charge or discount; show the screen to the cashier and tap each card off as it's charged.
 
 ## How the math works
@@ -20,3 +21,6 @@ npm test
 
 ## Prior work disclosure
 An earlier hackathon concept of mine, GroupBite, explored group food ordering. FairBite is a new project built from scratch in this repo during the Cosmo Hacks build window, with no reused code; organizers confirmed this is fine.
+
+## Use of AI
+Built with help from Claude Code (an AI coding assistant) for scaffolding, code and tests. I reviewed and tested the code and can explain how it works.
