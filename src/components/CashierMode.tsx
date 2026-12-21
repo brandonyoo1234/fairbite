@@ -4,7 +4,9 @@ import { useState, type ReactNode } from "react";
 import { toWon } from "@/lib/money";
 import { splitWithShared, type SharedDish } from "@/lib/split";
 import { useLang } from "@/lib/i18n";
-import { BudgetNote, CopySummary, MoneyInput, Receipt, safe, Section } from "./ui";
+import { useBudget } from "@/lib/useBudget";
+import { useMyName } from "@/lib/useMyName";
+import { BudgetNote, CopySummary, LockIcon, MoneyInput, Receipt, safe, Section } from "./ui";
 import { WhatIf } from "./WhatIf";
 
 type Person = { name: string; order: string };
@@ -56,7 +58,10 @@ export function CashierMode() {
   const [paid, setPaid] = useState<boolean[]>([]);
   const [me, setMe] = useState(0);
 
-  const name = (i: number) => people[i].name.trim() || t.person(i + 1);
+  const [myName] = useMyName();
+  const [budget] = useBudget();
+  // Your row uses the name saved in "Me" unless you type a different one.
+  const name = (i: number) => people[i].name.trim() || (i === me && myName) || t.person(i + 1);
   const amounts = people.map((p) => toWon(p.order));
   const shared: SharedDish[] = dishes.map((d) => ({ price: toWon(d.price), eaters: d.eaters }));
   const extraWon = toWon(extra) * (isDiscount ? -1 : 1);
@@ -105,7 +110,7 @@ export function CashierMode() {
             <div key={i} className="flex items-center gap-2">
               <input
                 className="w-28 min-w-0 rounded-xl border border-line bg-paper px-3 py-2.5 placeholder:text-muted/70 focus:border-jade focus:outline-none"
-                placeholder={t.person(i + 1)}
+                placeholder={(i === me && myName) || t.person(i + 1)}
                 aria-label={t.nameOf(i + 1)}
                 value={p.name}
                 maxLength={20}
@@ -144,7 +149,10 @@ export function CashierMode() {
                 </Chip>
               ))}
             </div>
-            <p className="text-xs text-muted">{t.whoIsMeHelp}</p>
+            <p className="flex items-start gap-1.5 text-xs text-muted">
+              <LockIcon className="mt-px shrink-0 text-jade" />
+              {budget ? t.budgetLink(budget, name(me)) : t.budgetLinkNone}
+            </p>
           </fieldset>
         </Step>
       </Section>
