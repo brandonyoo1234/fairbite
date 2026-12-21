@@ -281,6 +281,10 @@ export default function Home() {
       </div>
       <BudgetSetting />
       {tab === "quick" ? <QuickSplit /> : <CashierMode />}
+      <footer className="mt-10 border-t pt-4 text-xs text-neutral-500">
+        Your budget stays on this device. Nothing you type is sent to a server.{" "}
+        <a className="underline" href="https://github.com/brandonyoo1234/fairbite">Source on GitHub</a>
+      </footer>
     </main>
   );
 }
