@@ -2,6 +2,8 @@
 
 import { useState } from "react";
 import { splitByOrders, splitEvenly } from "@/lib/split";
+import { checkBudget, parseBudget } from "@/lib/budget";
+import { useBudget } from "@/lib/useBudget";
 
 const won = (n: number) => `₩${n.toLocaleString("ko-KR")}`;
 const toInt = (s: string) => (s.trim() === "" ? 0 : Number(s.replace(/[,\s]/g, "")));
@@ -12,6 +14,56 @@ function safe<T>(fn: () => T): { value?: T; error?: string } {
   } catch (e) {
     return { error: (e as Error).message };
   }
+}
+
+function BudgetSetting() {
+  const [budget, setBudget] = useBudget();
+  const [draft, setDraft] = useState<string | null>(null);
+  const shown = draft ?? (budget ? String(budget) : "");
+  return (
+    <details className="mb-5 rounded-lg border px-3 py-2">
+      <summary className="cursor-pointer text-sm">
+        My budget: {budget ? won(budget) : "not set"}
+      </summary>
+      <p className="mt-2 text-xs text-neutral-500">
+        Only saved on this device. It is never uploaded or shown to anyone else.
+      </p>
+      <div className="mt-2 flex gap-2">
+        <input
+          inputMode="numeric"
+          className="flex-1 rounded-lg border px-3 py-2"
+          placeholder="50000"
+          aria-label="My budget in won"
+          value={shown}
+          onChange={(e) => setDraft(e.target.value)}
+          onBlur={() => {
+            if (draft !== null) setBudget(parseBudget(draft));
+            setDraft(null);
+          }}
+        />
+        {budget && (
+          <button className="text-sm underline" onClick={() => { setBudget(null); setDraft(null); }}>
+            Clear
+          </button>
+        )}
+      </div>
+    </details>
+  );
+}
+
+function BudgetNote({ share }: { share: number }) {
+  const [budget] = useBudget();
+  const status = checkBudget(share, budget);
+  if (status.kind === "none") return null;
+  return status.kind === "under" ? (
+    <p className="rounded-lg bg-green-50 px-3 py-2 text-sm text-green-800">
+      Your share is within budget. {won(status.left)} left.
+    </p>
+  ) : (
+    <p className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900">
+      Your share is {won(status.by)} over your budget.
+    </p>
+  );
 }
 
 function QuickSplit() {
@@ -38,6 +90,7 @@ function QuickSplit() {
         <button className="h-9 w-9 rounded-lg border" onClick={() => setPeople(people + 1)} aria-label="More people">+</button>
       </div>
       {result.error && <p className="text-red-600">{result.error}</p>}
+      {result.value && <BudgetNote share={Math.max(...result.value)} />}
       {result.value && (
         <ul className="divide-y rounded-lg border">
           {result.value.map((amt, i) => (
@@ -56,6 +109,7 @@ function CashierMode() {
   const [orders, setOrders] = useState(["", "", ""]);
   const [extra, setExtra] = useState("");
   const [paid, setPaid] = useState<boolean[]>([]);
+  const [me, setMe] = useState(0);
   const filled = orders.map(toInt);
   const result = filled.some((o) => o > 0)
     ? safe(() => splitByOrders(filled, toInt(extra)))
@@ -73,7 +127,10 @@ function CashierMode() {
       </p>
       {orders.map((o, i) => (
         <div key={i} className="flex items-center gap-2">
-          <span className="w-20 text-sm">Person {i + 1}</span>
+          <label className="flex w-24 items-center gap-1 text-sm">
+            <input type="radio" name="me" checked={me === i} onChange={() => setMe(i)} aria-label={`Person ${i + 1} is me`} />
+            {me === i ? "Me" : `Person ${i + 1}`}
+          </label>
           <input
             inputMode="numeric"
             className="flex-1 rounded-lg border px-3 py-2"
@@ -82,7 +139,7 @@ function CashierMode() {
             onChange={(e) => update(i, e.target.value)}
           />
           {orders.length > 1 && (
-            <button className="px-2 text-neutral-500" aria-label={`Remove person ${i + 1}`} onClick={() => { setOrders(orders.filter((_, j) => j !== i)); setPaid([]); }}>✕</button>
+            <button className="px-2 text-neutral-500" aria-label={`Remove person ${i + 1}`} onClick={() => { setOrders(orders.filter((_, j) => j !== i)); setPaid([]); setMe(0); }}>✕</button>
           )}
         </div>
       ))}
@@ -98,6 +155,7 @@ function CashierMode() {
         />
       </label>
       {result.error && <p className="text-red-600">{result.error}</p>}
+      {result.value && result.value[me] !== undefined && <BudgetNote share={result.value[me]} />}
       {result.value && (
         <div className="rounded-xl bg-neutral-900 p-4 text-white">
           <p className="mb-2 text-sm text-neutral-300">
@@ -141,6 +199,7 @@ export default function Home() {
           </button>
         ))}
       </div>
+      <BudgetSetting />
       {tab === "quick" ? <QuickSplit /> : <CashierMode />}
     </main>
   );
