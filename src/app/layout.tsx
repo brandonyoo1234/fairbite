@@ -1,16 +1,17 @@
 import type { Metadata } from "next";
-import { Geist, Geist_Mono } from "next/font/google";
+import { Black_Han_Sans, IBM_Plex_Mono, IBM_Plex_Sans_KR } from "next/font/google";
 import "./globals.css";
 
-const geistSans = Geist({
-  variable: "--font-geist-sans",
+// Display: bold Korean signage type, used only for the wordmark and the seal.
+const blackHan = Black_Han_Sans({ weight: "400", subsets: ["latin"], variable: "--font-blackhan" });
+// Body: a clean sans that covers Korean and English.
+const plexKr = IBM_Plex_Sans_KR({
+  weight: ["400", "500", "600"],
   subsets: ["latin"],
+  variable: "--font-plex-kr",
 });
-
-const geistMono = Geist_Mono({
-  variable: "--font-geist-mono",
-  subsets: ["latin"],
-});
+// Figures: receipt-style monospace numbers.
+const plexMono = IBM_Plex_Mono({ weight: ["400", "500"], subsets: ["latin"], variable: "--font-plex-mono" });
 
 export const metadata: Metadata = {
   title: "FairBite: split the bill to the exact won",
@@ -29,7 +30,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html
       lang="en"
-      className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
+      className={`${blackHan.variable} ${plexKr.variable} ${plexMono.variable} h-full antialiased`}
     >
       <body className="min-h-full flex flex-col">{children}</body>
     </html>

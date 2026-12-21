@@ -1,3 +1,5 @@
+import { splitWithShared, type SharedDish } from "./split";
+
 // Private budget check. The budget itself never leaves the device:
 // it is stored in this browser's localStorage and only compared here.
 
@@ -21,4 +23,19 @@ export function parseBudget(raw: string | null): number | null {
   if (raw === null) return null;
   const n = Number(raw.replace(/[,\s₩]/g, ""));
   return Number.isSafeInteger(n) && n > 0 ? n : null;
+}
+
+
+/**
+ * "Before you order": what my share would become if one more dish were
+ * added, so I can check my budget privately before saying yes.
+ */
+export function shareIfAdded(
+  orders: number[],
+  shared: SharedDish[],
+  extra: number,
+  me: number,
+  dish: SharedDish,
+): number {
+  return splitWithShared(orders, [...shared, dish], extra)[me];
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { checkBudget, parseBudget } from "./budget";
+import { checkBudget, parseBudget, shareIfAdded } from "./budget";
 
 describe("checkBudget", () => {
   it("says how much is left when under budget", () => {
@@ -29,5 +29,31 @@ describe("parseBudget", () => {
     for (const bad of [null, "", "-5", "12.5", "abc"]) {
       expect(parseBudget(bad)).toBeNull();
     }
+  });
+});
+
+describe("shareIfAdded (before you order)", () => {
+  const orders = [30000, 51000, 51000];
+
+  it("shows my new share if a dish is shared by everyone", () => {
+    expect(shareIfAdded(orders, [], 0, 0, { price: 15000, eaters: [0, 1, 2] })).toBe(35000);
+  });
+
+  it("shows my new share if only I order it", () => {
+    expect(shareIfAdded(orders, [], 0, 0, { price: 8000, eaters: [0] })).toBe(38000);
+  });
+
+  it("includes existing shared dishes and the service charge", () => {
+    const now = 40000; // 30,000 + half of a 20,000 pajeon
+    const later = shareIfAdded(orders, [{ price: 20000, eaters: [0, 2] }], 0, 0, {
+      price: 15000,
+      eaters: [0, 1, 2],
+    });
+    expect(later).toBe(now + 5000);
+  });
+
+  it("works with the budget check", () => {
+    const share = shareIfAdded(orders, [], 0, 0, { price: 15000, eaters: [0, 1, 2] });
+    expect(checkBudget(share, 32000)).toEqual({ kind: "over", by: 3000 });
   });
 });
