@@ -1,14 +1,30 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useSyncExternalStore } from "react";
 import { BudgetPanel } from "@/components/BudgetPanel";
 import { CashierMode } from "@/components/CashierMode";
 import { QuickSplit } from "@/components/QuickSplit";
 import { useLang } from "@/lib/i18n";
+import { billCodeFromHash, decodeBill } from "@/lib/share";
+
+// The part of the URL after "#", kept in sync when it changes.
+function subscribeHash(cb: () => void) {
+  window.addEventListener("hashchange", cb);
+  return () => window.removeEventListener("hashchange", cb);
+}
 
 export default function Home() {
   const { t, lang, setLang } = useLang();
-  const [tab, setTab] = useState<"quick" | "cashier">("quick");
+  const hash = useSyncExternalStore(subscribeHash, () => location.hash, () => "");
+  const code = billCodeFromHash(hash);
+  const sharedBill = code ? decodeBill(code) : null;
+  const [chosenTab, setTab] = useState<"quick" | "cashier" | null>(null);
+  // A shared bill opens straight into Cashier Mode.
+  const tab = chosenTab ?? (sharedBill ? "cashier" : "quick");
+  const newBill = () => {
+    history.replaceState(null, "", location.pathname);
+    window.dispatchEvent(new HashChangeEvent("hashchange"));
+  };
 
   return (
     <main className="mx-auto w-full max-w-md flex-1 px-5 pb-12 pt-6">
@@ -50,7 +66,11 @@ export default function Home() {
 
       <div className="mt-4 space-y-4">
         <BudgetPanel />
-        {tab === "quick" ? <QuickSplit /> : <CashierMode />}
+        {tab === "quick" ? (
+          <QuickSplit />
+        ) : (
+          <CashierMode key={code ?? "new"} initial={sharedBill} onNewBill={newBill} />
+        )}
       </div>
 
       <footer className="mt-12 border-t border-line pt-4 text-xs text-muted">

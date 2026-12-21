@@ -10,6 +10,7 @@ Split restaurant bills to the exact won. Built for Cosmo Hacks 2026 (Middle/High
 - **Copy summary**: copy everyone's amounts to paste into the group chat (your budget is never included).
 - **Before you order**: privately check what your share would become if someone adds another dish, before you say yes.
 - **Korean / English**: switch languages with one tap; the choice is saved on your phone.
+- **Share the bill**: send a link to the group chat. Friends open it, tap their name, and check their share against their own budget on their own phone. The bill is stored after the `#` in the link, which browsers never send to the server, and budgets are never put in the link.
 - **Private budget**: set how much you want to spend. FairBite tells you if your share is within budget or how much over it is. The budget is saved only in your browser (localStorage); it is never uploaded or shown to the group.
 - **Cashier Mode**: enter what each person ordered plus any service charge or discount; show the screen to the cashier and tap each card off as it's charged.
 

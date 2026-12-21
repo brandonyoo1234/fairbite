@@ -8,6 +8,8 @@ import { useBudget } from "@/lib/useBudget";
 import { useMyName } from "@/lib/useMyName";
 import { BudgetNote, CopySummary, LockIcon, MoneyInput, Receipt, safe, Section } from "./ui";
 import { WhatIf } from "./WhatIf";
+import { ShareBill } from "./ShareBill";
+import type { Bill } from "@/lib/share";
 
 type Person = { name: string; order: string };
 type Dish = { name: string; price: string; eaters: number[] };
@@ -45,21 +47,37 @@ function Chip({ on, children, ...rest }: { on: boolean; children: ReactNode } & 
   );
 }
 
-export function CashierMode() {
+/**
+ * Cashier Mode. `initial` is a bill opened from a shared link: then nobody is
+ * "me" until you tap your name (or it matches the name saved in "Me").
+ */
+export function CashierMode({ initial, onNewBill }: { initial?: Bill | null; onNewBill?: () => void }) {
   const { t } = useLang();
-  const [people, setPeople] = useState<Person[]>([
-    { name: "", order: "" },
-    { name: "", order: "" },
-    { name: "", order: "" },
-  ]);
-  const [dishes, setDishes] = useState<Dish[]>([]);
-  const [extra, setExtra] = useState("");
-  const [isDiscount, setIsDiscount] = useState(false);
+  const [people, setPeople] = useState<Person[]>(
+    initial
+      ? initial.people.map((p) => ({ name: p.name, order: p.order ? String(p.order) : "" }))
+      : [
+          { name: "", order: "" },
+          { name: "", order: "" },
+          { name: "", order: "" },
+        ],
+  );
+  const [dishes, setDishes] = useState<Dish[]>(
+    initial ? initial.dishes.map((d) => ({ name: d.name, price: d.price ? String(d.price) : "", eaters: d.eaters })) : [],
+  );
+  const [extra, setExtra] = useState(initial?.extra ? String(Math.abs(initial.extra)) : "");
+  const [isDiscount, setIsDiscount] = useState((initial?.extra ?? 0) < 0);
   const [paid, setPaid] = useState<boolean[]>([]);
-  const [me, setMe] = useState(0);
+  const [chosenMe, setMe] = useState<number | null>(initial ? null : 0);
 
   const [myName] = useMyName();
   const [budget] = useBudget();
+  // On a shared bill, pick you automatically if your saved name is on it.
+  const autoMe =
+    chosenMe === null && myName
+      ? people.findIndex((p) => p.name.trim().toLowerCase() === myName.trim().toLowerCase())
+      : -1;
+  const me: number | null = chosenMe ?? (autoMe >= 0 ? autoMe : null);
   // Your row uses the name saved in "Me" unless you type a different one.
   const name = (i: number) => people[i].name.trim() || (i === me && myName) || t.person(i + 1);
   const amounts = people.map((p) => toWon(p.order));
@@ -86,7 +104,7 @@ export function CashierMode() {
         eaters: d.eaters.filter((e) => e !== i).map((e) => (e > i ? e - 1 : e)),
       })),
     );
-    setMe(me === i ? 0 : me > i ? me - 1 : me);
+    setMe(me === null ? null : me === i ? 0 : me > i ? me - 1 : me);
     edit();
   };
   const updateDish = (d: number, change: Partial<Dish>) => {
@@ -100,9 +118,25 @@ export function CashierMode() {
     mine: i === me,
   }));
 
+  // What goes in a share link: the bill only, never the budget.
+  const bill: Bill = {
+    people: people.map((p, i) => ({ name: p.name.trim() || (i === me ? myName : ""), order: amounts[i] })),
+    dishes: dishes.map((d, i) => ({ name: d.name.trim(), price: shared[i].price, eaters: d.eaters })),
+    extra: extraWon,
+  };
+
   return (
     <div className="space-y-4">
-      <p className="px-1 text-sm text-muted">{t.cashierIntro}</p>
+      {initial ? (
+        <div className="flex items-start justify-between gap-3 rounded-2xl bg-jade px-4 py-3 text-sm text-paper">
+          <p>{t.fromLink}</p>
+          <button className="shrink-0 underline underline-offset-2" onClick={onNewBill}>
+            {t.newBill}
+          </button>
+        </div>
+      ) : (
+        <p className="px-1 text-sm text-muted">{t.cashierIntro}</p>
+      )}
 
       <Section className="space-y-4">
         <Step n={1} title={t.step1} help={t.step1Help}>
@@ -151,7 +185,7 @@ export function CashierMode() {
             </div>
             <p className="flex items-start gap-1.5 text-xs text-muted">
               <LockIcon className="mt-px shrink-0 text-jade" />
-              {budget ? t.budgetLink(budget, name(me)) : t.budgetLinkNone}
+              {me === null ? t.pickYou : budget ? t.budgetLink(budget, name(me)) : t.budgetLinkNone}
             </p>
           </fieldset>
         </Step>
@@ -257,15 +291,16 @@ export function CashierMode() {
       {rows && (
         <div className="space-y-4">
           <Step n={4} title={t.step4} help={t.tapToMark} />
-          <BudgetNote share={rows[me]?.amount ?? 0} />
+          {me !== null && <BudgetNote share={rows[me]?.amount ?? 0} />}
           <Receipt
             title={t.chargeEach}
             rows={rows}
             paid={paid}
             onTogglePaid={(i) => setPaid(rows.map((_, j) => (j === i ? !paid[j] : !!paid[j])))}
           />
+          <ShareBill bill={bill} />
           <CopySummary rows={rows} />
-          <WhatIf orders={amounts} shared={shared} extra={extraWon} me={me} />
+          {me !== null && <WhatIf orders={amounts} shared={shared} extra={extraWon} me={me} />}
         </div>
       )}
     </div>
