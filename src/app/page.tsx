@@ -6,6 +6,7 @@ import { CashierMode } from "@/components/CashierMode";
 import { QuickSplit } from "@/components/QuickSplit";
 import { useLang } from "@/lib/i18n";
 import { billCodeFromHash, decodeBill } from "@/lib/share";
+import { useStored } from "@/lib/useStored";
 
 // The part of the URL after "#", kept in sync when it changes.
 function subscribeHash(cb: () => void) {
@@ -18,10 +19,16 @@ export default function Home() {
   const hash = useSyncExternalStore(subscribeHash, () => location.hash, () => "");
   const code = billCodeFromHash(hash);
   const sharedBill = code ? decodeBill(code) : null;
-  const [chosenTab, setTab] = useState<"quick" | "cashier" | null>(null);
-  // A shared bill opens straight into Cashier Mode.
-  const tab = chosenTab ?? (sharedBill ? "cashier" : "quick");
-  const newBill = () => {
+  const [chosenTab, setChosenTab] = useState<"quick" | "cashier" | null>(null);
+  const [lastTab, setLastTab] = useStored("fairbite.tab");
+  // A shared bill opens straight into Cashier Mode; otherwise the last tab used.
+  const tab = chosenTab ?? (sharedBill || lastTab === "cashier" ? "cashier" : "quick");
+  const setTab = (id: "quick" | "cashier") => {
+    setChosenTab(id);
+    setLastTab(id);
+  };
+  const goToMyBill = () => {
+    setTab("cashier");
     history.replaceState(null, "", location.pathname);
     window.dispatchEvent(new HashChangeEvent("hashchange"));
   };
@@ -69,7 +76,12 @@ export default function Home() {
         {tab === "quick" ? (
           <QuickSplit />
         ) : (
-          <CashierMode key={code ?? "new"} initial={sharedBill} onNewBill={newBill} />
+          <CashierMode
+            key={code ?? "mine"}
+            initial={sharedBill}
+            code={sharedBill ? code : null}
+            onMyBill={goToMyBill}
+          />
         )}
       </div>
 

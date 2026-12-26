@@ -10,9 +10,8 @@ import { BudgetNote, CopySummary, LockIcon, MoneyInput, Receipt, safe, Section }
 import { WhatIf } from "./WhatIf";
 import { ShareBill } from "./ShareBill";
 import type { Bill } from "@/lib/share";
-
-type Person = { name: string; order: string };
-type Dish = { name: string; price: string; eaters: number[] };
+import { draftFromBill, emptyDraft, loadDraft, saveDraft, withoutPerson, type Draft } from "@/lib/draft";
+import { useStored } from "@/lib/useStored";
 
 /** A numbered step: Cashier Mode is filled in from 1 to 4, in order. */
 function Step({ n, title, help, optional, children }: { n: number; title: string; help: string; optional?: string; children?: ReactNode }) {
@@ -48,27 +47,20 @@ function Chip({ on, children, ...rest }: { on: boolean; children: ReactNode } & 
 }
 
 /**
- * Cashier Mode. `initial` is a bill opened from a shared link: then nobody is
- * "me" until you tap your name (or it matches the name saved in "Me").
+ * Cashier Mode. `initial` is a bill opened from a shared link (`code` is that
+ * link's bill code): then nobody is "me" until you tap your name (or it matches the name saved in "Me").
  */
-export function CashierMode({ initial, onNewBill }: { initial?: Bill | null; onNewBill?: () => void }) {
+export function CashierMode({ initial, code, onMyBill }: { initial: Bill | null; code: string | null; onMyBill: () => void }) {
   const { t } = useLang();
-  const [people, setPeople] = useState<Person[]>(
-    initial
-      ? initial.people.map((p) => ({ name: p.name, order: p.order ? String(p.order) : "" }))
-      : [
-          { name: "", order: "" },
-          { name: "", order: "" },
-          { name: "", order: "" },
-        ],
-  );
-  const [dishes, setDishes] = useState<Dish[]>(
-    initial ? initial.dishes.map((d) => ({ name: d.name, price: d.price ? String(d.price) : "", eaters: d.eaters })) : [],
-  );
-  const [extra, setExtra] = useState(initial?.extra ? String(Math.abs(initial.extra)) : "");
-  const [isDiscount, setIsDiscount] = useState((initial?.extra ?? 0) < 0);
-  const [paid, setPaid] = useState<boolean[]>([]);
-  const [chosenMe, setMe] = useState<number | null>(initial ? null : 0);
+  // Saved on this phone, so switching tabs or refreshing keeps the bill. A
+  // friend's bill has its own slot, so opening a link never replaces yours.
+  const [saved, setSaved] = useStored(code ? "fairbite.sharedBill" : "fairbite.bill");
+  const draft = loadDraft(saved, code) ?? (initial ? draftFromBill(initial) : emptyDraft());
+  const { people, dishes, extra, isDiscount, paid, me: chosenMe } = draft;
+  const save = (change: Partial<Draft>) => setSaved(saveDraft({ ...draft, ...change }, code));
+  // Any change to the bill means the cashier has to start over.
+  const edit = (change: Partial<Draft>) => save({ ...change, paid: [] });
+  const [confirmClear, setConfirmClear] = useState(false);
 
   const [myName] = useMyName();
   const [budget] = useBudget();
@@ -88,28 +80,15 @@ export function CashierMode({ initial, onNewBill }: { initial?: Bill | null; onN
   const result =
     hasInput && missingEaters === -1 ? safe(() => splitWithShared(amounts, shared, extraWon)) : {};
 
-  // Any change to the bill means the cashier has to start over.
-  const edit = () => setPaid([]);
-
-  const updatePerson = (i: number, change: Partial<Person>) => {
-    setPeople(people.map((p, j) => (j === i ? { ...p, ...change } : p)));
-    if (change.order !== undefined) edit();
+  const updatePerson = (i: number, change: Partial<Draft["people"][number]>) => {
+    const next = { people: people.map((p, j) => (j === i ? { ...p, ...change } : p)) };
+    if (change.order !== undefined) edit(next);
+    else save(next);
   };
-  const removePerson = (i: number) => {
-    setPeople(people.filter((_, j) => j !== i));
-    // keep shared-dish ticks pointing at the right people
-    setDishes(
-      dishes.map((d) => ({
-        ...d,
-        eaters: d.eaters.filter((e) => e !== i).map((e) => (e > i ? e - 1 : e)),
-      })),
-    );
-    setMe(me === null ? null : me === i ? 0 : me > i ? me - 1 : me);
-    edit();
-  };
-  const updateDish = (d: number, change: Partial<Dish>) => {
-    setDishes(dishes.map((x, j) => (j === d ? { ...x, ...change } : x)));
-    if (change.price !== undefined || change.eaters !== undefined) edit();
+  const updateDish = (d: number, change: Partial<Draft["dishes"][number]>) => {
+    const next = { dishes: dishes.map((x, j) => (j === d ? { ...x, ...change } : x)) };
+    if (change.price !== undefined || change.eaters !== undefined) edit(next);
+    else save(next);
   };
 
   const rows = result.value?.map((amount, i) => ({
@@ -130,8 +109,8 @@ export function CashierMode({ initial, onNewBill }: { initial?: Bill | null; onN
       {initial ? (
         <div className="flex items-start justify-between gap-3 rounded-2xl bg-jade px-4 py-3 text-sm text-paper">
           <p>{t.fromLink}</p>
-          <button className="shrink-0 underline underline-offset-2" onClick={onNewBill}>
-            {t.newBill}
+          <button className="shrink-0 underline underline-offset-2" onClick={onMyBill}>
+            {t.myBill}
           </button>
         </div>
       ) : (
@@ -158,7 +137,7 @@ export function CashierMode({ initial, onNewBill }: { initial?: Bill | null; onN
                 onChange={(v) => updatePerson(i, { order: v })}
               />
               {people.length > 1 && (
-                <button className="h-9 w-6 shrink-0 text-muted" aria-label={t.removePerson(i + 1)} onClick={() => removePerson(i)}>
+                <button className="h-9 w-6 shrink-0 text-muted" aria-label={t.removePerson(i + 1)} onClick={() => save(withoutPerson(draft, i))}>
                   ✕
                 </button>
               )}
@@ -166,10 +145,7 @@ export function CashierMode({ initial, onNewBill }: { initial?: Bill | null; onN
           ))}
           <button
             className="text-sm font-medium text-jade"
-            onClick={() => {
-              setPeople([...people, { name: "", order: "" }]);
-              edit();
-            }}
+            onClick={() => edit({ people: [...people, { name: "", order: "" }] })}
           >
             + {t.addPerson}
           </button>
@@ -178,7 +154,7 @@ export function CashierMode({ initial, onNewBill }: { initial?: Bill | null; onN
             <legend className="text-sm font-medium">{t.whoIsMe}</legend>
             <div className="flex flex-wrap gap-2">
               {people.map((_, i) => (
-                <Chip key={i} type="radio" name="me" on={me === i} onChange={() => setMe(i)}>
+                <Chip key={i} type="radio" name="me" on={me === i} onChange={() => save({ me: i })}>
                   {name(i)}
                 </Chip>
               ))}
@@ -214,10 +190,7 @@ export function CashierMode({ initial, onNewBill }: { initial?: Bill | null; onN
                 <button
                   className="h-9 w-6 shrink-0 text-muted"
                   aria-label={t.removeDish(di + 1)}
-                  onClick={() => {
-                    setDishes(dishes.filter((_, j) => j !== di));
-                    edit();
-                  }}
+                  onClick={() => edit({ dishes: dishes.filter((_, j) => j !== di) })}
                 >
                   ✕
                 </button>
@@ -246,10 +219,7 @@ export function CashierMode({ initial, onNewBill }: { initial?: Bill | null; onN
           ))}
           <button
             className="text-sm font-medium text-jade"
-            onClick={() => {
-              setDishes([...dishes, { name: "", price: "", eaters: people.map((_, i) => i) }]);
-              edit();
-            }}
+            onClick={() => edit({ dishes: [...dishes, { name: "", price: "", eaters: people.map((_, i) => i) }] })}
           >
             + {t.addShared}
           </button>
@@ -265,10 +235,7 @@ export function CashierMode({ initial, onNewBill }: { initial?: Bill | null; onN
                 role="radio"
                 aria-checked={isDiscount === v}
                 className={`rounded-full py-1.5 ${isDiscount === v ? "bg-jade text-paper" : "text-muted"}`}
-                onClick={() => {
-                  setIsDiscount(v);
-                  edit();
-                }}
+                onClick={() => edit({ isDiscount: v })}
               >
                 {v ? t.discount : t.extra}
               </button>
@@ -278,10 +245,7 @@ export function CashierMode({ initial, onNewBill }: { initial?: Bill | null; onN
             placeholder="0"
             aria-label={t.extraAmount}
             value={extra}
-            onChange={(v) => {
-              setExtra(v);
-              edit();
-            }}
+            onChange={(v) => edit({ extra: v })}
           />
         </Step>
       </Section>
@@ -296,12 +260,26 @@ export function CashierMode({ initial, onNewBill }: { initial?: Bill | null; onN
             title={t.chargeEach}
             rows={rows}
             paid={paid}
-            onTogglePaid={(i) => setPaid(rows.map((_, j) => (j === i ? !paid[j] : !!paid[j])))}
+            onTogglePaid={(i) => save({ paid: rows.map((_, j) => (j === i ? !paid[j] : !!paid[j])) })}
           />
           <ShareBill bill={bill} />
           <CopySummary rows={rows} />
           {me !== null && <WhatIf orders={amounts} shared={shared} extra={extraWon} me={me} />}
         </div>
+      )}
+
+      {!initial && saved !== null && (
+        // Two taps, so one slip of the finger can't erase the bill.
+        <button
+          className={`w-full py-2 text-sm underline underline-offset-2 ${confirmClear ? "text-seal" : "text-muted"}`}
+          onClick={() => {
+            if (confirmClear) setSaved(null);
+            setConfirmClear(!confirmClear);
+          }}
+          onBlur={() => setConfirmClear(false)}
+        >
+          {confirmClear ? t.confirmNewBill : t.newBill}
+        </button>
       )}
     </div>
   );
